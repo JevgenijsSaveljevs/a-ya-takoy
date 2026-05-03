@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Горящий бензовоз — таймлайн фраз</title>
+<style>
+:root {
+    --bg: #f6f3ec;
+    --card: #ffffff;
+    --ink: #1c1c1c;
+    --muted: #6b6b6b;
+    --line: #e3ddd0;
+    --highlight: rgba(210, 69, 69, 0.16);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+}
+.container { max-width: 960px; margin: 0 auto; padding: 40px 24px 80px; }
+header { margin-bottom: 28px; }
+h1 { margin: 0 0 6px; font-size: 28px; font-weight: 700; letter-spacing: -0.4px; }
+.subtitle { color: var(--muted); font-size: 15px; margin: 0; }
+.stats { display: flex; gap: 24px; margin-top: 14px; flex-wrap: wrap; }
+.stat { font-size: 14px; color: var(--muted); }
+.stat strong { color: var(--ink); font-weight: 600; }
+
+.filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 22px 0 18px; }
+.chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line);
+    font-size: 14px; cursor: pointer; user-select: none;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+    font-family: inherit;
+}
+.chip[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+.chip .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip[aria-pressed="true"] .count { color: rgba(255,255,255,0.7); }
+
+.timeline-wrap {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 22px 20px 18px; margin-bottom: 28px;
+}
+.timeline {
+    position: relative; height: 56px;
+}
+.timeline-track {
+    position: absolute; left: 0; right: 0; top: 50%;
+    height: 2px; background: var(--line); transform: translateY(-50%);
+}
+.marker {
+    position: absolute; top: 50%; transform: translate(-50%, -50%);
+    width: 11px; height: 11px; border-radius: 50%;
+    cursor: pointer;
+    border: 2px solid var(--card);
+    transition: transform 0.1s;
+}
+.marker:hover { transform: translate(-50%, -50%) scale(1.7); z-index: 5; }
+.timeline-axis {
+    display: flex; justify-content: space-between;
+    font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;
+    margin-top: 6px;
+}
+
+.list { display: flex; flex-direction: column; gap: 8px; }
+.item {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 18px; display: grid; grid-template-columns: 88px 1fr; gap: 16px;
+    align-items: baseline;
+    transition: border-color 0.2s, background 0.2s;
+}
+.item.highlight { border-color: #d24545; background: #fffaf7; }
+.item .ts { font-variant-numeric: tabular-nums; font-size: 14px; color: var(--muted); font-weight: 600; }
+.item .ctx { font-size: 15px; }
+.item mark { background: var(--highlight); color: inherit; padding: 1px 3px; border-radius: 3px; font-weight: 600; }
+.item .badge { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: middle; margin-right: 6px; }
+.empty { text-align: center; color: var(--muted); padding: 32px; background: var(--card); border: 1px dashed var(--line); border-radius: 10px; }
+
+@media (max-width: 600px) {
+    .container { padding: 24px 16px 64px; }
+    h1 { font-size: 22px; }
+    .item { grid-template-columns: 70px 1fr; gap: 12px; padding: 12px 14px; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>Горящий бензовоз — таймлайн фраз</h1>
+        <p class="subtitle">Когда в выпуске звучат знакомые конструкции</p>
+        <div class="stats">
+            <div class="stat">Длительность выпуска: <strong>2:52:40</strong></div>
+            <div class="stat">Найдено вхождений: <strong id="total-count">0</strong></div>
+        </div>
+    </header>
+
+    <div class="filters" id="filters"></div>
+
+    <div class="timeline-wrap">
+        <div class="timeline" id="timeline">
+            <div class="timeline-track"></div>
+        </div>
+        <div class="timeline-axis" id="axis"></div>
+    </div>
+
+    <div class="list" id="list"></div>
+</div>
+
+<script>
+const PHRASES = ["Я такой","Ты такой"];
+const MATCHES = [{"phrase":"Ты такой","timestamp":"00:10:58","seconds":658.88,"before":"…етать, прыгать и все остальное. И ","matched":"ты такой","after":" принимаешь просто это как факт т…"},{"phrase":"Я такой","timestamp":"00:22:21","seconds":1341.76,"before":"…арафт может работать как броня, и ","matched":"я такой","after":" нихуя себе, давай попадите в меня…"},{"phrase":"Ты такой","timestamp":"00:23:44","seconds":1424.82,"before":"…е затмения, да. Да, он тебя убил, и ","matched":"ты такой","after":", окей, значит, пойдем качаться. За…"},{"phrase":"Ты такой","timestamp":"00:24:42","seconds":1482.78,"before":"…тобы пройти босса. Но есть нюанс. ","matched":"Ты такой","after":", хорошо, ладно, я прокачался, я пр…"},{"phrase":"Ты такой","timestamp":"00:24:54","seconds":1494.28,"before":"…стадию проходить вообще. То есть ","matched":"ты такой","after":", ну это по крайней мере в первом б…"},{"phrase":"Ты такой","timestamp":"00:25:04","seconds":1504,"before":"…ом биоме вот это вот, история, что ","matched":"ты такой","after":" сперепроходишь вот эти вот доста…"},{"phrase":"Ты такой","timestamp":"00:25:59","seconds":1559.98,"before":"…весы в этом режиме, то есть весы, ","matched":"ты такой","after":", так, я хочу взять, значит, наприм…"},{"phrase":"Я такой","timestamp":"00:26:18","seconds":1578.02,"before":"…обавить один негативный трейд. И ","matched":"я такой","after":", блядь, что мне добавить-то? И ты с…"},{"phrase":"Я такой","timestamp":"00:26:50","seconds":1610.06,"before":"…потому что я прокачал всю ветку. ","matched":"Я такой","after":", ну, блядь, я готов потерпеть. Ну д…"},{"phrase":"Я такой","timestamp":"00:31:31","seconds":1891.7,"before":"…То есть, убийство первого босса, ","matched":"я такой","after":", бля, этот день просто лучше стал…"},{"phrase":"Я такой","timestamp":"00:31:37","seconds":1897.92,"before":"…бы... Я после этого поехал в бар, и ","matched":"я такой","after":", блядь, я не могу людям об этом ра…"},{"phrase":"Я такой","timestamp":"00:31:43","seconds":1903.66,"before":"…ать, потому что люди не поймут. Но ","matched":"я такой","after":" сижу и думаю, бля, как кайфово, чт…"},{"phrase":"Я такой","timestamp":"00:32:46","seconds":1966.56,"before":"…ент это стало меня больше путать. ","matched":"Я такой","after":", ладно, буду играть просто как иг…"},{"phrase":"Я такой","timestamp":"00:38:22","seconds":2302.1,"before":"…дной раз просто выебали в Саросе, ","matched":"я такой","after":", блядь, Прагмата. Надо вернуться…"},{"phrase":"Я такой","timestamp":"00:38:57","seconds":2337.68,"before":"…прям иногда, да, отдыхаю. То есть ","matched":"я такой","after":", блядь, не получилось. Ладно, пойд…"},{"phrase":"Ты такой","timestamp":"00:39:17","seconds":2357.52,"before":"…алец на курок. Да, я понимаю. Да, и ","matched":"ты такой","after":", руки отдохнут. Значит, то, что у т…"},{"phrase":"Ты такой","timestamp":"00:39:29","seconds":2369.3,"before":"…знаешь, делаешь. Кстати, да. Да, и ","matched":"ты такой","after":", ладно, хорошо, передохну, и возвр…"},{"phrase":"Я такой","timestamp":"00:40:21","seconds":2421.88,"before":"…меня теперь полное ощущение, что ","matched":"я такой","after":", вот все, у меня вот есть травма, д…"},{"phrase":"Я такой","timestamp":"00:40:33","seconds":2433.78,"before":"…овато, да, я понимаю. Да, и в итоге ","matched":"я такой","after":", я дико радуюсь, что я такой, о, эт…"},{"phrase":"Я такой","timestamp":"00:40:35","seconds":2435.9,"before":"…итоге я такой, я дико радуюсь, что ","matched":"я такой","after":", о, это Returnal для меня, наконец-то,…"},{"phrase":"Я такой","timestamp":"00:40:55","seconds":2455.58,"before":"…ебя все-таки поймал на мысли, что ","matched":"я такой","after":", блядь, да я в Returnal играю, то есть,…"},{"phrase":"Я такой","timestamp":"00:41:09","seconds":2469.5,"before":"…лько раз теки, это вообще не Returnal. ","matched":"Я такой","after":", блядь, да, вы что, серьезно? То ес…"},{"phrase":"Ты такой","timestamp":"00:42:09","seconds":2529.4,"before":"…ти вот какие-то моменты, эпизоды, ","matched":"ты такой","after":" сидишь такой, вспоминаешь что-то…"},{"phrase":"Я такой","timestamp":"00:48:33","seconds":2913.32,"before":"…лючается на экране. Теперь это PCM. ","matched":"Я такой","after":", блядь. Ну, там, наверное, скорее в…"},{"phrase":"Я такой","timestamp":"00:48:45","seconds":2925.18,"before":"…то частями куски эпизода, как Atmos. ","matched":"Я такой","after":", блядь, это что еще за хуйня? В общ…"},{"phrase":"Я такой","timestamp":"00:49:03","seconds":2943.94,"before":"…ер, настройки размера субтитров. ","matched":"Я такой","after":", какого, блядь, хуя? Там и яркости…"},{"phrase":"Я такой","timestamp":"00:49:30","seconds":2970.64,"before":"…е дает Apple. Они это все отключили. ","matched":"Я такой","after":", ебать, маленькая инди-компания н…"},{"phrase":"Я такой","timestamp":"00:50:51","seconds":3051.04,"before":"…ть логин-пароль, все вот эти коды. ","matched":"Я такой","after":", блядь, вы чё? Я сериал хочу посмо…"},{"phrase":"Я такой","timestamp":"00:52:55","seconds":3175.7,"before":"…но с постоянными экшен-главами. И ","matched":"я такой","after":", да ну, перестань! Перестаньте! Ос…"},{"phrase":"Я такой","timestamp":"00:53:40","seconds":3220.32,"before":"…И они такие, ладно, ладно, уходят. ","matched":"Я такой","after":", это же новое слово в стелсе. Поче…"},{"phrase":"Я такой","timestamp":"00:55:19","seconds":3319.46,"before":"…ься, значит, как бы не пристало. И ","matched":"я такой","after":", окей, меня устраивает. То есть, к…"},{"phrase":"Я такой","timestamp":"00:55:51","seconds":3351.28,"before":"…нопкой вырубаешь и идешь дальше. ","matched":"Я такой","after":", ну, прикольно, классно. Потом, зн…"},{"phrase":"Я такой","timestamp":"00:56:01","seconds":3361.28,"before":"…рчасы, которыми можно все хакать. ","matched":"Я такой","after":", да не может быть. И там, типа, люс…"},{"phrase":"Я такой","timestamp":"00:56:13","seconds":3373.08,"before":"…чь, или там что-то еще, да-да-да. А, ","matched":"я такой","after":", охуеть, круто. И, значит, и в како…"},{"phrase":"Я такой","timestamp":"00:56:38","seconds":3398.86,"before":"…ать замок и запереть охранника. И ","matched":"я такой","after":", охуеть, почему этого не было в ку…"},{"phrase":"Я такой","timestamp":"00:57:07","seconds":3427.02,"before":"…кольни, и кучу крутого привносят. ","matched":"Я такой","after":", блядь, Naughty Dog, почему вы не сдела…"},{"phrase":"Я такой","timestamp":"01:07:46","seconds":4066,"before":"…лассный фильм, только не Resident Evil. ","matched":"Я такой","after":", типа, а может быть, стрим-фильм с…"},{"phrase":"Я такой","timestamp":"01:11:38","seconds":4298.52,"before":"…про него еще поговорим сегодня. А ","matched":"я такой","after":", вот это вот здорово. А потом как…"},{"phrase":"Я такой","timestamp":"01:14:34","seconds":4474.58,"before":"…м инфополе ее вообще нет. То есть, ","matched":"я такой","after":"... А в прошлой осень вообще выходи…"},{"phrase":"Ты такой","timestamp":"01:21:41","seconds":4901.58,"before":"…ей отзывается лицензия на игру. И ","matched":"ты такой","after":", как бы, what the fuck, вот. И появился в…"},{"phrase":"Я такой","timestamp":"01:30:24","seconds":5424.04,"before":"…наче вышла, понимаете? И я в шоке, ","matched":"я такой","after":", как Аша Шарма, наша дорогая, знач…"},{"phrase":"Я такой","timestamp":"01:32:41","seconds":5561.42,"before":"…ачит, супер круто работает в 100 FPS. ","matched":"Я такой","after":", вы чё надо мной, суки, издеваетес…"},{"phrase":"Я такой","timestamp":"01:42:51","seconds":6171.82,"before":"…ыми чуваками и всех их убивает. И ","matched":"я такой","after":", ну, походу, да. И тут, значит, мало…"},{"phrase":"Я такой","timestamp":"01:43:11","seconds":6191.16,"before":"…дионот» выпускают в одну неделю. ","matched":"Я такой","after":", вы чё, блядь? Это же как бы фильм,…"},{"phrase":"Я такой","timestamp":"01:45:53","seconds":6353.86,"before":"…ям перевернул диван от восторга. ","matched":"Я такой","after":", это меняет и фильм, и сюжет, и пос…"},{"phrase":"Я такой","timestamp":"01:46:15","seconds":6375.58,"before":"…зовая, типа, вообще супер-бэйсик, ","matched":"я такой","after":", даже как-то не верится особо. Ну…"},{"phrase":"Ты такой","timestamp":"01:46:59","seconds":6419.38,"before":"…бэк с очень простым объяснением. ","matched":"Ты такой","after":", «А, ну ладно, хорошо». Логично, ло…"},{"phrase":"Ты такой","timestamp":"01:47:03","seconds":6423.2,"before":"…ся. «А почему она сюда приехала?» ","matched":"Ты такой","after":", «А, ну ладно, хорошо, прекрасно».…"},{"phrase":"Ты такой","timestamp":"01:47:11","seconds":6431.58,"before":"…няет свою завязку и разгоняется, ","matched":"ты такой","after":", «Все, нахуй, погнали». То есть пе…"},{"phrase":"Я такой","timestamp":"01:47:29","seconds":6449.38,"before":"…кшн-сцена выглядит чуть странно. ","matched":"Я такой","after":", типа, «Это вообще что?» Да, ты пон…"},{"phrase":"Ты такой","timestamp":"01:47:59","seconds":6479.58,"before":"…ни разговаривают в шахте лифта, и ","matched":"ты такой","after":", «О, это специальная сцена перед…"},{"phrase":"Я такой","timestamp":"01:49:46","seconds":6586.56,"before":"…лись, и почему он не собрал денег? ","matched":"Я такой","after":", а чё? А чё они... Мы один тот же фил…"},{"phrase":"Я такой","timestamp":"01:50:08","seconds":6608.7,"before":"…И я просто смотрю фильм, и как бы ","matched":"я такой","after":", я жду какого-то подвоха там. Ну, м…"},{"phrase":"Я такой","timestamp":"01:50:57","seconds":6657.26,"before":"…рый преследовал главную героиню. ","matched":"Я такой","after":"... Это гениально. Это суперздоров…"},{"phrase":"Я такой","timestamp":"01:51:30","seconds":6690.86,"before":"…ую штуку сделал Кирилл Соколов». ","matched":"Я такой","after":" «Это возможно! Возможно! Реально…"},{"phrase":"Я такой","timestamp":"01:52:07","seconds":6727,"before":"…Пять звезд» поставил». Я понимаю. ","matched":"Я такой","after":" «Я не знаю, зачем я берегу «Пять з…"},{"phrase":"Я такой","timestamp":"01:52:44","seconds":6764.42,"before":"…от фильм, я включил его нулевой и ","matched":"я такой","after":" «Так, ну значит, у нас будет Zazie Bea…"},{"phrase":"Я такой","timestamp":"01:53:04","seconds":6784.34,"before":"…в коридоре, вот эти кадры я видел, ","matched":"я такой","after":" «Вот Zazie Beats почему-то, короче, там…"},{"phrase":"Я такой","timestamp":"01:53:14","seconds":6794.2,"before":"…врубается этот как бы плод-твист, ","matched":"я такой","after":" «Это вообще другой фильм!» Не тот…"},{"phrase":"Я такой","timestamp":"01:55:58","seconds":6958.24,"before":"…ыми обстоятельствами, ищет себя. ","matched":"Я такой","after":", спасибо. Это очень хорошо объясн…"},{"phrase":"Ты такой","timestamp":"02:03:10","seconds":7390.16,"before":"…ежду делом, так на фоне показали, ","matched":"ты такой","after":" сидишь такой, думаешь, да ну наху…"},{"phrase":"Ты такой","timestamp":"02:03:23","seconds":7403.08,"before":"…ь страшные игры, и очень смешные. ","matched":"Ты такой","after":", как вы так придумали эту игру? Ра…"},{"phrase":"Я такой","timestamp":"02:03:26","seconds":7406.82,"before":"…игру? Ран, вот эту вот карточную. ","matched":"Я такой","after":", охренеть вообще. Я такой, как мож…"},{"phrase":"Я такой","timestamp":"02:03:28","seconds":7408.74,"before":"…точную. Я такой, охренеть вообще. ","matched":"Я такой","after":", как можно рассмешить и напугать…"},{"phrase":"Я такой","timestamp":"02:04:38","seconds":7478.7,"before":"…мотрел, он там будет идти до июня, ","matched":"я такой","after":", все, это в ближайшее время моя об…"},{"phrase":"Я такой","timestamp":"02:09:09","seconds":7749.06,"before":"…, не Ричар, смотреть, не смотреть, ","matched":"я такой","after":", так точно, сэр, типа, бросаюсь, ти…"},{"phrase":"Я такой","timestamp":"02:11:09","seconds":7869.24,"before":"…проект, я, поскольку я люблю Йобу, ","matched":"я такой","after":", я хочу его, да, смотреть к новому…"},{"phrase":"Я такой","timestamp":"02:14:23","seconds":8063.6,"before":"…ям сделаем вот на том же уровне. И ","matched":"я такой","after":", what the fuck? Как это вообще работает…"},{"phrase":"Я такой","timestamp":"02:14:39","seconds":8079.02,"before":"…какой-то пиздеж. Все остальное. И ","matched":"я такой","after":", ну, наверное, во второй сезоне ур…"},{"phrase":"Я такой","timestamp":"02:14:45","seconds":8085.32,"before":"…не сильно понравился, потому что ","matched":"я такой","after":", ну, люди долбоебы в этом сериале…"},{"phrase":"Я такой","timestamp":"02:15:05","seconds":8105.48,"before":"…подняли бюджет во втором сезоне. ","matched":"Я такой","after":", какого? Как? Типа, кто? Кто смотре…"},{"phrase":"Я такой","timestamp":"02:16:07","seconds":8167.74,"before":"…а. Это воспринимается по-другому. ","matched":"Я такой","after":", как вы это делаете, блядь? Да. Вся…"},{"phrase":"Я такой","timestamp":"02:17:31","seconds":8251,"before":"…хоррор-элементы. С этими жучками. ","matched":"Я такой","after":", ебать. Есть один эпизод, который…"},{"phrase":"Я такой","timestamp":"02:17:33","seconds":8253.26,"before":"…ебать. Есть один эпизод, который ","matched":"я такой","after":"... Сериал в хоррор решили преврат…"},{"phrase":"Я такой","timestamp":"02:19:53","seconds":8393.42,"before":"…го влияют на прошлое. Вот это все. ","matched":"Я такой","after":", типа, окей. Мне, в принципе, это и…"},{"phrase":"Я такой","timestamp":"02:22:01","seconds":8521.26,"before":"…ам вот эти вот повороты сюжетные, ","matched":"я такой","after":" «Ну, это, конечно, натянуто». Но я…"},{"phrase":"Я такой","timestamp":"02:22:16","seconds":8536.84,"before":"…выми персонажами в сериале. Но. И ","matched":"я такой","after":" думаю «Ну, наверное, второй сезон…"},{"phrase":"Я такой","timestamp":"02:22:34","seconds":8554.26,"before":"…. Тизером нового монстра. То есть ","matched":"я такой","after":" «What the fuck?» Вот. Но сделано, на сам…"},{"phrase":"Я такой","timestamp":"02:23:23","seconds":8603.84,"before":"…дело очень круто. То есть в целом ","matched":"я такой","after":" посмотрел, я такой понимаю, что н…"},{"phrase":"Я такой","timestamp":"02:23:23","seconds":8603.84,"before":"…о есть в целом я такой посмотрел, ","matched":"я такой","after":" понимаю, что никому не могу совет…"},{"phrase":"Я такой","timestamp":"02:24:11","seconds":8651.88,"before":"…а того, что как бы «Йоба». То есть ","matched":"я такой","after":" «Это «Йоба» сериал мой». Но он вс…"},{"phrase":"Ты такой","timestamp":"02:24:17","seconds":8657.74,"before":"…щую экшен-сцену потенциальную. И ","matched":"ты такой","after":" «Я буду смотреть дальше, будет пи…"},{"phrase":"Я такой","timestamp":"02:37:00","seconds":9420.86,"before":"…платный доступ не как бы понятен. ","matched":"Я такой","after":", окей, ну, допустим, что как бы хоч…"}];
+const TOTAL_DURATION =  10360.23 ;
+
+const COLORS = ["#d24545", "#3b7d7e", "#c98a2d", "#5b6cb5", "#7d4c8a", "#508c4e"];
+const phraseColor = {};
+PHRASES.forEach((p, i) => { phraseColor[p] = COLORS[i % COLORS.length]; });
+
+const visible = new Set(PHRASES);
+
+function fmtTime(s) {
+    s = Math.round(s);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    const pad = n => String(n).padStart(2, "0");
+    return (h > 0 ? h + ":" : "") + pad(m) + ":" + pad(sec);
+}
+
+function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+}
+
+function renderFilters() {
+    const el = document.getElementById("filters");
+    el.innerHTML = "";
+    PHRASES.forEach(p => {
+        const count = MATCHES.filter(m => m.phrase === p).length;
+        const chip = document.createElement("button");
+        chip.className = "chip";
+        chip.type = "button";
+        chip.setAttribute("aria-pressed", "true");
+        chip.innerHTML =
+            '<span class="dot" style="background:' + phraseColor[p] + '"></span>' +
+            '<span>' + escapeHtml(p) + '</span>' +
+            '<span class="count">' + count + '</span>';
+        chip.addEventListener("click", () => {
+            const on = chip.getAttribute("aria-pressed") === "true";
+            chip.setAttribute("aria-pressed", on ? "false" : "true");
+            if (on) visible.delete(p); else visible.add(p);
+            renderTimelineAndList();
+        });
+        el.appendChild(chip);
+    });
+}
+
+function renderAxis() {
+    const axis = document.getElementById("axis");
+    axis.innerHTML = "";
+    const steps = 7;
+    for (let i = 0; i < steps; i++) {
+        const t = (TOTAL_DURATION * i) / (steps - 1);
+        const span = document.createElement("span");
+        span.textContent = fmtTime(t);
+        axis.appendChild(span);
+    }
+}
+
+function renderTimelineAndList() {
+    const timeline = document.getElementById("timeline");
+    timeline.querySelectorAll(".marker").forEach(n => n.remove());
+    const list = document.getElementById("list");
+    list.innerHTML = "";
+
+    const filtered = MATCHES.filter(m => visible.has(m.phrase));
+    document.getElementById("total-count").textContent = filtered.length;
+
+    filtered.forEach((m, i) => {
+        const dot = document.createElement("div");
+        dot.className = "marker";
+        dot.style.left = (m.seconds / TOTAL_DURATION * 100) + "%";
+        dot.style.background = phraseColor[m.phrase];
+        dot.title = m.timestamp + "  «" + m.phrase + "»";
+        dot.addEventListener("click", () => {
+            const target = document.getElementById("item-" + i);
+            target.scrollIntoView({ behavior: "smooth", block: "center" });
+            target.classList.add("highlight");
+            setTimeout(() => target.classList.remove("highlight"), 1800);
+        });
+        timeline.appendChild(dot);
+
+        const item = document.createElement("div");
+        item.className = "item";
+        item.id = "item-" + i;
+        item.innerHTML =
+            '<div class="ts">' + escapeHtml(m.timestamp) + '</div>' +
+            '<div class="ctx">' +
+                '<span class="badge" style="background:' + phraseColor[m.phrase] + '"></span>' +
+                escapeHtml(m.before) +
+                '<mark>' + escapeHtml(m.matched) + '</mark>' +
+                escapeHtml(m.after) +
+            '</div>';
+        list.appendChild(item);
+    });
+
+    if (filtered.length === 0) {
+        list.innerHTML = '<div class="empty">Нет вхождений для выбранных фраз</div>';
+    }
+}
+
+renderFilters();
+renderAxis();
+renderTimelineAndList();
+</script>
+</body>
+</html>
